@@ -6,10 +6,10 @@ import { authMiddleware } from '../middleware/auth.middleware'
 // o Elysia consegue "ler" o que o derive adicionou.
 export const userRoutes = new Elysia({ prefix: '/user' })
   .use(authMiddleware) 
-  .get('/boletim', ({ user }) => {
+  .get('/perfil', ({ user }) => {
     // Agora o TS deve parar de reclamar porque o .use() trouxe o tipo do 'user'
     return {
-      id: user?.userId,
-      role: user?.role
+      message: "Acesso autorizado!",
+      dados_do_token: user
     }
   })

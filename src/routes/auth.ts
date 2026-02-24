@@ -6,5 +6,5 @@ export const authRoutes = new Elysia({ prefix: '/auth' })
     body: t.Object({ email: t.String(), password: t.String() })
   })
   .post('/registro', registro, {
-    body: t.Object({ email: t.String(), senha: t.String(), isAdmin: t.String() })
+    body: t.Object({ email: t.String(), password: t.String(), role: t.String() })
   })

@@ -1,4 +1,3 @@
-import { t } from 'elysia'
 import {db} from "../lib/db"
 
 // Função para buscar nossos dados (ajudante interno)
@@ -15,7 +14,9 @@ export const registro = async ({ body, set }: any) => {
       VALUES (?, ?, ?)
     `);
 
-    query.run(body.email, body.senha, body.isAdmin ? 'admin' : 'student');
+    const senhaHash = await Bun.password.hash(body.password)
+
+    query.run(body.email, senhaHash, body.role ? 'admin' : 'student');
 
     return { message: 'Usuário criado no banco real!' };
   } catch (e) {
@@ -27,10 +28,17 @@ export const registro = async ({ body, set }: any) => {
 // 2. Lógica de Login
 export const login = async ({ jwt, body, set }: any) => {
   // Buscamos apenas o usuário que precisamos
-  const user = db.query("SELECT * FROM users WHERE email = ? AND password = ?")
-                 .get(body.email, body.password) as any;
+  const user = db.query("SELECT * FROM users WHERE email = ?")
+                 .get(body.email) as any
 
   if (!user) {
+    set.status = 401;
+    return { error: 'E-mail ou senha incorretos' }
+  }
+
+  const senhaValida = await Bun.password.verify(body.password, user.password)
+
+  if (!senhaValida) {
     set.status = 401;
     return { error: 'E-mail ou senha incorretos' }
   }
@@ -54,7 +62,7 @@ export const excluirConta = async ({ user, set }: any) => {
   const db = await getDb()
 
   try{
-    const deleted = db.query("DELETE FROM users WHERE id = ?", user.userId)
+    const deleted = db.run("DELETE FROM users WHERE id = ?", user.userId)
     if (deleted === 0) {
       set.status = 404
       return { error: 'Usuário não encontrado no sistema!' }
@@ -68,22 +76,29 @@ export const excluirConta = async ({ user, set }: any) => {
 
 // 4. Promover usuários a Admin
 export const promoverAdmin = async ({ user, body, set }: any) => {
-  if(user.role !== 'admin') {
-    set.status = 403
-    return { error: 'Apenas administradores podem alterar contas!' }
+  if (user.role !== 'admin') {
+    set.status = 403;
+    return { error: 'Acesso negado.' };
   }
-  
-  const db = await getDb()
 
-  try{
-    const alterado = db.query("UPDATE users SET role = 'admin' WHERE id = ?", user.userId)
-    if (alterado === 0) {
-      set.status = 404
-      return { error: 'Usuário não encontrado no sistema!' }
+  try {
+    // 2. Executamos a atualização diretamente no banco
+    // UPDATE [tabela] SET [coluna] = [valor] WHERE [condição]
+    const resultado = db.run(
+      "UPDATE users SET role = 'admin' WHERE id = ? AND role != 'admin'",
+      [body.id]
+    );
+
+    // O 'changes' indica quantas linhas foram afetadas
+    if (resultado.changes === 0) {
+      set.status = 404;
+      return { error: 'Usuário não encontrado ou já é administrador.' };
     }
-    return {message: `O usuário com ID ${user.userId} foi promovido com sucesso!`}
-  } catch(e){
-    set.status = 500
-    return { error: 'Erro ao promover o usuário.' }
+
+    return { success: true, message: 'Usuário promovido com sucesso!' };
+
+  } catch (e) {
+    set.status = 500;
+    return { error: 'Erro ao atualizar banco de dados.' };
   }
 }
